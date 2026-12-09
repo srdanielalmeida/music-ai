@@ -1,117 +1,151 @@
-# Music-AI — Laboratório Local de Análise e Criação Musical
+# Music-AI — Local Audio Intelligence & Composition Laboratory
 
-Template reutilizável em Python para analisar músicas de referência localmente, extrair fundamentos musicais com avaliação explícita de confiabilidade, comparar múltiplas referências e gerar prompts técnicos anônimos (sem menção a obras ou autores) para orientar composições originais no **Suno AI**.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/downloads/release/python-3120/)
+[![CI](https://github.com/srdanielalmeida/music-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/srdanielalmeida/music-ai/actions/workflows/ci.yml)
 
-> **Nota sobre este repositório (Template):** os arquivos de áudio, stems `.wav` e análises individuais ficam ignorados via `.gitignore`. As pastas `01. musica-modelo/`, `02. analises/` e `biblioteca/` são mantidas vazias (`.gitkeep`) prontas para receber suas próprias referências localmente.
+🇧🇷 Leia em Português: [README.pt-BR.md](README.pt-BR.md)
 
----
+A modular, local-first Python laboratory for **Music Information Retrieval (MIR)**, multi-reference musical comparison, and **evidence-grounded Suno AI prompt generation**. Instead of relying on opaque platform uploads or generic style adjectives, `music-ai` extracts verifiable musical descriptors with explicit confidence scores, cross-algorithm divergence tracking, and strict copyright-safe sanitization.
 
-## O que o projeto era (v1)
-
-A primeira versão ([analisar_melodias.py](analisar_melodias.py)) nasceu como um script monolítico em Python usando `librosa` diretamente sobre a mixagem completa:
-
-* Carregava o áudio inteiro (incluindo eventuais trechos longos de silêncio) e aplicava apenas separação harmônico-percussiva leve (`HPSS`).
-* Estimava um único BPM bruto (`beat_track`), sem analisar metade/dobro do andamento nem compasso.
-* Calculava tonalidade apenas pela média global do cromagrama, sem reconhecer acordes ao longo do tempo, progressões ou linha de baixo.
-* Tentava transcrever a melodia diretamente sobre a mixagem polifônica usando `pYIN` (monofônico), o que causava saturação artificial na borda inferior de frequência (ex.: travamento em `C4`) e saltos incoerentes em gravações corais/instrumentais.
-* Não possuía segmentação estrutural, diagnóstico de confiabilidade, biblioteca escalável, comparador multi-referência nem gerador de prompts para IA generativa.
+> **Repository Template Notice:** Audio files, `.wav` stems, and individual analyses are intentionally excluded via `.gitignore`. The working folders (`01. musica-modelo/`, `02. analises/`, `biblioteca/`) are preserved as clean template directories via `.gitkeep`.
 
 ---
 
-## O que fizemos para evoluir (v2 — Laboratório Modular)
+## Architecture Overview
 
-Preservando a v1 intacta para comparação, construímos uma arquitetura modular em `src/music_lab/` acionada pelo CLI [analisar_v2.py](analisar_v2.py):
+```mermaid
+flowchart LR
+    A["Audio Input<br/>(01. musica-modelo/)"] --> B["Preprocessing<br/>(DC trim, Active Window, HPSS)"]
+    B --> C["Source Separation<br/>(Demucs htdemucs + Reconstruction QA)"]
 
-1. **Separação de fontes e validação de integridade (`separation.py`):**
-   * Usa **Demucs (`htdemucs`)** com suporte a GPU NVIDIA (CUDA) e *fallback* automático para CPU, separando `vocals`, `bass`, `drums` e `other` com cache em disco e controle de memória (execução sequencial + telemetria real de RAM/VRAM via `psutil` e `torch.cuda`).
-   * Valida a soma dos 4 stems contra o áudio original (correlação, SNR em dB e energia residual) e aplica uma heurística acústica no stem vocal para alertar quando há provável coral/polifonia.
-2. **Ritmo multi-estimador (`rhythm.py`):**
-   * Analisa apenas a janela ativa (descartando silêncios iniciais/finais), cruza `beat_track`, série temporal de tempo e tempograma para desambiguar metade/dobro do BPM, estima regularidade (CV dos intervalos) e sugere compasso com nível de confiança honesto.
-3. **Harmonia multi-fonte, acordes e baixo (`harmony.py`):**
-   * Combina áudio original + stem `other` + banda grave `< 250 Hz` (não dependendo exclusivamente do stem `bass`).
-   * Estima tonalidade por consenso entre 4 combinações (Krumhansl-Schmuckler e Temperley em 2 fontes), verifica modulações por janelas, reconhece acordes sincronizados ao pulso via **Viterbi HMM** (exportando `acordes.csv`), mapeia graus romanos (`I`, `IV`, `V`, `V7`, etc.) e extrai progressões recorrentes.
-4. **Melodia cruzada com travas de confiabilidade e direitos (`melody.py`):**
-   * Cruza **`torchcrepe`** (GPU/CPU) e **`pYIN`** sobre o stem `vocals`, medindo concordância (±1 semitom) e taxa de saturação nas bordas.
-   * Rebaixa automaticamente a confiança em gravações corais/polifônicas em vez de fingir precisão.
-   * Controla transcrição detalhada e exportação de `melodia.mid` **individualmente por música** no arquivo `biblioteca/<slug>/metadados.json` (`autorizar_transcricao_detalhada` e `autorizar_midi` são `false` por padrão).
-5. **Timbre, arranjo e estrutura multiescala (`timbre.py` e `structure.py`):**
-   * Mede perfil espectral global e por stem, curva dinâmica em janelas de 5 s e papéis prováveis de arranjo.
-   * Segmenta a música com matriz de auto-similaridade dupla (harmônica + tímbrica), **novidade de Foote multiescala** (`find_peaks`), rótulos neutros (`A`, `B`, `A'`...) e separação explícita entre **clímax dinâmico** e **decadência final**.
-6. **Comparador multi-referência (`comparator.py`):**
-   * Compara 2 ou mais músicas da biblioteca com normalização contextual (BPM ciente de oitava métrica, ciclo das quintas, funções harmônicas, perfil de stems), **ignorando métricas ausentes ou de baixa confiabilidade** sem tratá-las como diferenças musicais.
-   * Também realiza comparação objetiva **v1 vs. v2** quando há análise legada em `02. analises/`.
-7. **Relatórios e Prompts Suno sanitizados (`reporting.py` e `suno_prompt.py`):**
-   * Gera `analise_v2.json`, `analise_v2.md`, `analise_v2.png`, `acordes.csv`, `diagnostico_confiabilidade.json` e `prompt_suno.txt`.
-   * O `prompt_suno.txt` é limitado a **até 3.000 caracteres**, completamente livre de nomes de músicas ou autores (evitando bloqueios autorais no Suno), contendo `Style of Music` (≤ 200 caracteres), `Exclude Styles`, DNA melódico/harmônico, molde de *metatags* para `Lyrics` e **7 direções criativas** (`tradicional`, `coral`, `orquestral`, `piano`, `acustica`, `cinematografica`, `contemporanea`).
+    C --> D1["Rhythm<br/>(beat_track + Tempogram<br/>Half/Double BPM + Meter)"]
+    C --> D2["Harmony & Bass<br/>(Multi-Source CQT + Viterbi HMM<br/>Chords + &lt;250 Hz Bass)"]
+    C --> D3["Melody & Vocals<br/>(torchcrepe + pYIN Cross-Check<br/>Choral Polyphony Heuristic)"]
+    C --> D4["Timbre & Arrangement<br/>(Per-Stem Spectral Profile<br/>5s Dynamic Curve)"]
+    C --> D5["Structure<br/>(Dual SSM + Multi-Scale Foote Novelty<br/>Climax vs. Ending Decay)"]
 
----
+    D1 --> E["Confidence Engine &amp; Telemetry<br/>(MetricResult, Divergences,<br/>RAM / VRAM Tracking)"]
+    D2 --> E
+    D3 --> E
+    D4 --> E
+    D5 --> E
 
-## Estrutura do Template
-
-```text
-music-ai/
-├── 01. musica-modelo/          # Coloque seus áudios (.mp3, .wav, .flac...) aqui
-├── 02. analises/               # Saída legada da v1 (preservada para comparação)
-├── biblioteca/                 # Biblioteca escalável da v2 (1 pasta por música)
-├── src/
-│   └── music_lab/
-│       ├── __init__.py
-│       ├── config.py           # Configurações e padrão de direitos/transcrição
-│       ├── confidence.py       # MetricResult, telemetria RAM/VRAM e liberação
-│       ├── audio_io.py         # Carregamento, slugs, SHA-256 e metadados.json
-│       ├── preprocess.py       # Janela ativa, RMS, dinâmica e HPSS
-│       ├── separation.py       # Demucs + validação de reconstrução + cache/limpeza
-│       ├── rhythm.py           # Andamento, metade/dobro, compasso e sensação
-│       ├── harmony.py          # Tonalidade, acordes (Viterbi), progressões e baixo
-│       ├── melody.py           # torchcrepe + pYIN, concordância e trava de direitos
-│       ├── timbre.py           # Perfil espectral, dinâmica 5s e papéis de arranjo
-│       ├── structure.py        # SSM dupla, novidade de Foote e clímax vs. final
-│       ├── comparator.py       # Comparação multi-referência e v1 vs. v2
-│       ├── reporting.py        # JSON, Markdown, CSV, PNG e MIDI condicional
-│       └── suno_prompt.py      # Prompts técnicos anônimos (<= 3.000 caracteres)
-├── analisar_v2.py              # CLI principal da v2
-├── analisar_melodias.py        # Pipeline legado v1 (preservado)
-├── requirements_v2.txt         # Dependências validadas para Python 3.12
-├── DOCUMENTACAO_TECNICA.md     # Documentação técnica da v1
-└── teste_librosa.py            # Teste mínimo do librosa
+    E --> F1["Individual Reports<br/>(JSON, MD, PNG, CSV, Optional MIDI)"]
+    E --> F2["Multi-Reference Comparator<br/>(Confidence-Filtered Similarity,<br/>Clusters, Recurring vs. Individual)"]
+    E --> F3["Sanitized Suno Prompt Engine<br/>(&lt;= 3,000 chars, &lt;= 200-char Style,<br/>Zero Author/Title Leaks, 7 Directions)"]
 ```
 
 ---
 
-## Como Instalar (Python 3.12 + Windows)
+## From v1 to v2: Engineering Evolution
+
+The legacy v1 script ([analisar_melodias.py](analisar_melodias.py)) is preserved intact for objective side-by-side benchmarking against the modular v2 architecture (`src/music_lab/` + [analisar_v2.py](analisar_v2.py)):
+
+| Capability | v1 (Legacy Script) | v2 (Modular Laboratory) |
+|---|---|---|
+| **Source Separation** | Light HPSS only | **Demucs `htdemucs`** (CUDA + automatic CPU fallback), 4-stem reconstruction QA (correlation, SNR dB, residual energy), disk cache & cleanup policy |
+| **Memory Safety** | No telemetry | Sequential stage execution with explicit `gc.collect()` / `torch.cuda.empty_cache()` and real **RAM (`psutil`) + VRAM (`torch.cuda`)** telemetry per stage (tested on 8 GB RAM / 6 GB VRAM) |
+| **Rhythm & Tempo** | Single raw `beat_track` BPM | Active-window analysis (ignores trailing silence), **half/double-time BPM disambiguation** via tempogram, IBI stability, and beat-accent meter estimation |
+| **Harmony & Bass** | Global chroma key average only | 4-way key consensus (Krumhansl-Schmuckler & Temperley across original + `other` stem), modulation windows, **beat-synchronous Viterbi HMM chord recognition** (`acordes.csv`), Roman numerals, progressions, and `< 250 Hz` bass extraction |
+| **Melody & Rights** | Monophonic `pYIN` on full mix (boundary clamping) | Cross-validated **`torchcrepe` + `pYIN`** on `vocals` stem, edge-clamping audit, choral polyphony heuristic, and **per-track rights gating** in `metadados.json` (`autorizar_midi: false` by default) |
+| **Structure** | None | Dual Self-Similarity Matrices (harmonic + timbral), **multi-scale Foote novelty** (`find_peaks`), neutral labels (`A`, `B`, `A'`), and explicit separation of **dynamic climax** vs. **ending decay** |
+| **Multi-Reference & Suno** | None | Confidence-filtered **multi-reference comparator** (octave-aware BPM, circle-of-fifths, Roman functions) + **copyright-sanitized Suno prompts** (≤ 3,000 chars, ≤ 200-char Style tags, Exclude Styles, Lyrics metatag blueprint, 7 arrangement directions) |
+
+---
+
+## Project Structure
+
+```text
+music-ai/
+├── .github/workflows/ci.yml    # Automated pytest CI on Python 3.12
+├── 01. musica-modelo/          # Drop reference audio files (.mp3, .wav, .flac...) here
+├── 02. analises/               # Legacy v1 output folder (preserved for v1 vs. v2 diff)
+├── biblioteca/                 # Scalable v2 reference library (one folder per track)
+├── src/music_lab/
+│   ├── __init__.py
+│   ├── config.py               # PipelineConfig & default per-track rights schema
+│   ├── confidence.py           # MetricResult, StageTelemetry, MemoryTracker, release_memory()
+│   ├── audio_io.py             # Audio loading, slugification, SHA-256, metadados.json
+│   ├── preprocess.py           # DC offset removal, active window trimming, RMS, HPSS
+│   ├── separation.py           # Demucs htdemucs, reconstruction validation, disk policy
+│   ├── rhythm.py               # Multi-estimator tempo, half/double disambiguation, meter
+│   ├── harmony.py              # Key consensus, Viterbi HMM chords, Roman numerals, <250 Hz bass
+│   ├── melody.py               # torchcrepe + pYIN agreement, polyphony cap, rights gating
+│   ├── timbre.py               # Global & per-stem spectral descriptors, 5s dynamic curve
+│   ├── structure.py            # Dual SSM, multi-scale Foote novelty, climax vs. ending
+│   ├── comparator.py           # Multi-reference similarity/clustering & v1 vs. v2 comparison
+│   ├── reporting.py            # JSON, Markdown, CSV, 3-panel PNG, conditional MIDI
+│   └── suno_prompt.py          # Anonymous technical Suno prompt engine (<= 3,000 chars)
+├── tests/                      # Fast CPU-only pytest unit test suite
+├── analisar_v2.py              # CLI entrypoint (`music-lab`)
+├── analisar_melodias.py        # Legacy v1 pipeline
+├── pyproject.toml              # PEP 621 packaging & CLI entrypoint configuration
+├── requirements_v2.txt         # Pinned dependencies for Python 3.12
+└── LICENSE                     # MIT License
+```
+
+---
+
+## Installation (Python 3.12)
+
+Requires `ffmpeg` available on your system `PATH` for `.mp3` / `.m4a` decoding.
 
 ```powershell
-# 1. Criar e ativar ambiente virtual Python 3.12
+# 1. Create and activate a Python 3.12 virtual environment
 py -3.12 -m venv .venv_v2
 .\.venv_v2\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 
-# 2. Instalar PyTorch + torchaudio (CUDA 12.6 para GPU NVIDIA; ou troque cu126 por cpu)
+# 2. Install PyTorch + torchaudio (CUDA 12.6 for NVIDIA GPUs, or replace cu126 with cpu)
 pip install torch==2.8.0+cu126 torchaudio==2.8.0+cu126 --index-url https://download.pytorch.org/whl/cu126
 
-# 3. Instalar dependências do laboratório v2
+# 3. Install pinned audio/MIR dependencies and editable package (`music-lab` CLI)
 pip install -r requirements_v2.txt
+pip install --no-deps -e .
 ```
-
-*(Requer `ffmpeg` instalado no sistema para leitura de arquivos `.mp3`/`.m4a`.)*
 
 ---
 
-## Como Usar
+## CLI Usage
+
+Once installed, run via `music-lab` (or `python analisar_v2.py`):
 
 ```powershell
-# 1. Coloque suas músicas em '01. musica-modelo/' e analise (pula músicas já analisadas)
-python analisar_v2.py analisar
+# Analyze all new tracks in '01. musica-modelo/' (automatically skips already-analyzed tracks)
+music-lab analisar
 
-# 2. Analisar um arquivo específico ou limpar stems WAV após a análise para poupar disco
-python analisar_v2.py analisar "01. musica-modelo\minha_referencia.mp3" --limpar-stems
+# Analyze a specific file and clean intermediate WAV stems afterwards to save disk space
+music-lab analisar "01. musica-modelo\reference.mp3" --limpar-stems --preservar-vocals
 
-# 3. Listar todas as referências indexadas na biblioteca
-python analisar_v2.py listar
+# List all indexed references in the library
+music-lab listar
 
-# 4. Comparar múltiplas referências (2+ músicas) e gerar prompt combinado
-python analisar_v2.py comparar --gerar-prompt
+# Compare multiple references (2+ tracks) and optionally generate a combined Suno prompt
+music-lab comparar --gerar-prompt
 
-# 5. Gerar ou atualizar apenas o prompt Suno de uma referência (ou direção específica)
-python analisar_v2.py prompt <slug-da-musica> --direcao todas
+# Generate or refresh sanitized Suno prompts (single track or combined, all or specific direction)
+music-lab prompt <track-slug> --direcao todas
 ```
+
+---
+
+## Running Tests
+
+The unit test suite runs completely on **CPU** in a few seconds with no external audio files or GPU required:
+
+```powershell
+pip install pytest
+pytest -v
+```
+
+Tests cover:
+* `tests/test_confidence.py`: `MetricResult`, confidence tiers, `StageTelemetry`, and `MemoryTracker` CPU telemetry.
+* `tests/test_suno_prompt.py`: strict `<= 3,000` character limit, `<= 200` character `Style of Music` non-truncating tag assembly, all 7 arrangement directions, and zero author/title leakage.
+* `tests/test_audio_io.py`: accent-safe slugification, safe default rights (`autorizar_transcricao_detalhada: false`, `autorizar_midi: false`), and preservation of user-edited rights metadata across re-runs.
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
