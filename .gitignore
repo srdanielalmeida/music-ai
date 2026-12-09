@@ -1,0 +1,37 @@
+# Ambientes virtuais e caches Python
+.venv/
+.venv_v2/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Repositório externo clonado localmente (instalado via pip no template)
+librosa-repo/
+
+# Arquivos de áudio, stems e MIDI (nunca subir obras/músicas para o repositório)
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.m4a
+*.aac
+*.mid
+*.midi
+
+# Conteúdo das pastas de trabalho (mantém apenas a estrutura template com .gitkeep)
+01. musica-modelo/*
+!01. musica-modelo/.gitkeep
+
+02. analises/*
+!02. analises/.gitkeep
+
+biblioteca/*
+!biblioteca/.gitkeep
+
+# Arquivos temporários do sistema / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
