@@ -8,6 +8,11 @@
 
 A modular, local-first Python laboratory for **Music Information Retrieval (MIR)**, multi-reference musical comparison, and **evidence-grounded Suno AI prompt generation**. Instead of relying on opaque platform uploads or generic style adjectives, `music-ai` extracts verifiable musical descriptors with explicit confidence scores, cross-algorithm divergence tracking, and strict copyright-safe sanitization.
 
+<div align="center">
+  <img src="assets/pytest-run.svg" alt="pytest run: 13 passed" width="760">
+  <br><sub>Real <code>pytest -v</code> output (CPU-only, no audio files, no GPU).</sub>
+</div>
+
 > **Repository Template Notice:** Audio files, `.wav` stems, and individual analyses are intentionally excluded via `.gitignore`. The working folders (`01. musica-modelo/`, `02. analises/`, `biblioteca/`) are preserved as clean template directories via `.gitkeep`.
 
 ---
